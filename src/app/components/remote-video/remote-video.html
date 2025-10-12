@@ -1,0 +1,9 @@
+<div class="video-component">
+  <h3 class="video-title">Remote Video</h3>
+  <div class="video-container">
+    <video #remoteVideo autoplay playsinline class="video-element"></video>
+    <div class="video-overlay">
+      <div class="status-indicator" [class.online]="remoteStream" [class.offline]="!remoteStream"></div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,9 @@
+{
+  "rules": {
+    "$roomId": {
+      ".read": true,
+      ".write": true,
+      ".validate": "newData.hasChildren(['offer']) || newData.hasChildren(['answer']) || newData.hasChildren(['candidates']) || newData.hasChildren(['test'])"
+    }
+  }
+}
