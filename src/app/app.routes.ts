@@ -1,9 +1,9 @@
 import { Routes } from '@angular/router';
-import { RoomSetup } from './components/room-setup/room-setup';
-import { VideoChat } from './components/video-chat/video-chat';
+import { Room } from './room/room';
+
 
 export const routes: Routes = [
-  { path: '', component: RoomSetup },
-  { path: 'video-chat/:roomId', component: VideoChat },
-  { path: '**', redirectTo: '' }
+  { path: '', redirectTo: 'room', pathMatch: 'full' },
+  { path: 'room', component: Room },
+  { path: 'room/:roomId', component: Room }
 ];

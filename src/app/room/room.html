@@ -1,0 +1,33 @@
+<div class="room">
+  <h2>🎥 Simple P2P Video Chat</h2>
+  <p class="instructions">
+    <strong>How to use:</strong><br>
+    1. Generate a Room ID<br>
+    2. Open this same page in another browser tab/window<br>
+    3. One person clicks "Create Room", other clicks "Join Room"<br>
+    4. Allow camera/microphone permissions<br>
+    5. Start chatting! 🚀
+  </p>
+
+  <div class="controls">
+    <button (click)="generateRoomId()" [disabled]="joined">🎲 Generate Room ID</button>
+
+    <input [(ngModel)]="roomId" placeholder="Enter Room ID" />
+
+    <button (click)="createRoom()" [disabled]="joined">📞 Create Room</button>
+    <button (click)="joinRoom()" [disabled]="joined">🔗 Join Room</button>
+    <button (click)="hangUp()" [disabled]="!joined">📴 Hang Up</button>
+    <button (click)="copyLink()" [disabled]="!roomId">📋 Copy Link</button>
+  </div>
+
+  <div class="videos">
+    <div>
+      <h3>👤 Your Video</h3>
+      <video #localVideo autoplay muted playsinline></video>
+    </div>
+    <div>
+      <h3>👥 Remote Video</h3>
+      <video #remoteVideo autoplay playsinline></video>
+    </div>
+  </div>
+</div>
