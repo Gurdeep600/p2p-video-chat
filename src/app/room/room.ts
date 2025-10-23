@@ -17,18 +17,38 @@ export class Room implements OnInit, OnDestroy {
   @ViewChild('remoteVideo') remoteVideo!: ElementRef<HTMLVideoElement>;
 
   roomId = '';
+  userName = '';
+  remoteUserName = '';
   joined = false;
 
   constructor(private callService: Call) {}
 
   ngOnInit() {
     this.callService.localStream.subscribe(stream => {
-      if (stream) this.localVideo.nativeElement.srcObject = stream;
+      if (stream) {
+        // Use setTimeout to ensure video element is rendered
+        setTimeout(() => {
+          if (this.localVideo?.nativeElement) {
+            this.localVideo.nativeElement.srcObject = stream;
+          }
+        }, 100);
+      }
     });
     this.callService.remoteStream.subscribe(stream => {
-      if (stream) this.remoteVideo.nativeElement.srcObject = stream;
+      if (stream) {
+        // Use setTimeout to ensure video element is rendered
+        setTimeout(() => {
+          if (this.remoteVideo?.nativeElement) {
+            this.remoteVideo.nativeElement.srcObject = stream;
+          }
+        }, 100);
+      }
+    });
+    this.callService.remoteUserName.subscribe(name => {
+      this.remoteUserName = name;
     });
   }
+
 
   // Auto-generate room ID
   generateRoomId() {
@@ -41,9 +61,14 @@ export class Room implements OnInit, OnDestroy {
       console.log('Initializing local media...');
       await this.callService.initLocalMedia();
       console.log('Creating room...');
-      await this.callService.createRoom(this.roomId);
+      await this.callService.createRoom(this.roomId, this.userName || 'User');
       this.joined = true;
       console.log('Room created successfully!');
+
+      // Ensure video elements are assigned after joining
+      setTimeout(() => {
+        this.assignVideoStreams();
+      }, 200);
     } catch (error) {
       console.error('Error creating room:', error);
       alert('Error creating room. Please check your internet connection and try again.');
@@ -51,14 +76,23 @@ export class Room implements OnInit, OnDestroy {
   }
 
   async joinRoom() {
+    if (!this.roomId.trim()) {
+      alert('⚠️ Please enter Room ID!');
+      return;
+    }
+    
     try {
-      if (!this.roomId) return alert('Room ID missing!');
       console.log('Initializing local media...');
       await this.callService.initLocalMedia();
       console.log('Joining room...');
-      await this.callService.joinRoom(this.roomId);
+      await this.callService.joinRoom(this.roomId, this.userName || 'User');
       this.joined = true;
       console.log('Room joined successfully!');
+
+      // Ensure video elements are assigned after joining
+      setTimeout(() => {
+        this.assignVideoStreams();
+      }, 200);
     } catch (error) {
       console.error('Error joining room:', error);
       alert('Error joining room. Please check the room ID and your internet connection.');
@@ -68,12 +102,20 @@ export class Room implements OnInit, OnDestroy {
   async hangUp() {
     await this.callService.hangUp();
     this.joined = false;
+    this.remoteUserName = '';
   }
 
-  copyLink() {
-    const url = `${window.location.origin}/room/${this.roomId}`;
-    navigator.clipboard.writeText(url);
-    alert('Room link copied to clipboard!');
+
+  private assignVideoStreams() {
+    // Assign local stream
+    if (this.callService.localStream.value && this.localVideo?.nativeElement) {
+      this.localVideo.nativeElement.srcObject = this.callService.localStream.value;
+    }
+    
+    // Assign remote stream
+    if (this.callService.remoteStream.value && this.remoteVideo?.nativeElement) {
+      this.remoteVideo.nativeElement.srcObject = this.callService.remoteStream.value;
+    }
   }
 
   ngOnDestroy() {

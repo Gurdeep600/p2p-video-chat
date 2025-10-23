@@ -8,6 +8,7 @@ export class Call {
   pc!: RTCPeerConnection;
   localStream = new BehaviorSubject<MediaStream | null>(null);
   remoteStream = new BehaviorSubject<MediaStream | null>(null);
+  remoteUserName = new BehaviorSubject<string>('');
   private localMediaStream!: MediaStream;
   private remoteMediaStream!: MediaStream;
   private signalingChannel!: BroadcastChannel;
@@ -52,7 +53,7 @@ export class Call {
     }
   }
 
-  async createRoom(roomId: string) {
+  async createRoom(roomId: string, userName: string = '') {
     try {
       console.log('Creating room:', roomId);
       this.signalingChannel = new BroadcastChannel(`room-${roomId}`);
@@ -64,6 +65,11 @@ export class Call {
         if (message.type === 'answer' && !this.pc.currentRemoteDescription) {
           console.log('Setting remote description from answer');
           await this.pc.setRemoteDescription(new RTCSessionDescription(message.answer));
+          
+          // Set remote user name
+          if (message.userName) {
+            this.remoteUserName.next(message.userName);
+          }
         } else if (message.type === 'ice-candidate') {
           console.log('Adding ICE candidate from joiner');
           await this.pc.addIceCandidate(new RTCIceCandidate(message.candidate));
@@ -72,13 +78,14 @@ export class Call {
         } else if (message.type === 'request-offer') {
           console.log('Creator received request for offer, resending...');
           // Resend the offer
-          this.signalingChannel.postMessage({
+        this.signalingChannel.postMessage({
+          type: 'offer',
+          offer: {
             type: 'offer',
-            offer: {
-              type: 'offer',
-              sdp: this.pc.localDescription?.sdp || ''
-            }
-          });
+            sdp: this.pc.localDescription?.sdp || ''
+          },
+          userName: userName
+        });
         }
       };
       
@@ -107,7 +114,8 @@ export class Call {
         offer: {
           type: offer.type,
           sdp: offer.sdp
-        }
+        },
+        userName: userName
       });
       
       // Add a small delay to ensure joiner is ready
@@ -127,7 +135,7 @@ export class Call {
     }
   }
 
-  async joinRoom(roomId: string) {
+  async joinRoom(roomId: string, userName: string = '') {
     try {
       console.log('Joining room:', roomId);
       this.signalingChannel = new BroadcastChannel(`room-${roomId}`);
@@ -140,6 +148,11 @@ export class Call {
           console.log('Setting remote description from offer');
           await this.pc.setRemoteDescription(new RTCSessionDescription(message.offer));
           
+          // Set remote user name
+          if (message.userName) {
+            this.remoteUserName.next(message.userName);
+          }
+          
           const answer = await this.pc.createAnswer();
           await this.pc.setLocalDescription(answer);
           
@@ -149,7 +162,8 @@ export class Call {
             answer: {
               type: answer.type,
               sdp: answer.sdp
-            }
+            },
+            userName: userName
           });
         } else if (message.type === 'ice-candidate') {
           console.log('Adding ICE candidate from creator');

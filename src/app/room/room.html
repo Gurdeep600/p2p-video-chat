@@ -1,33 +1,69 @@
-<div class="room">
-  <h2>🎥 Simple P2P Video Chat</h2>
-  <p class="instructions">
-    <strong>How to use:</strong><br>
-    1. Generate a Room ID<br>
-    2. Open this same page in another browser tab/window<br>
-    3. One person clicks "Create Room", other clicks "Join Room"<br>
-    4. Allow camera/microphone permissions<br>
-    5. Start chatting! 🚀
-  </p>
+<div class="app-wrapper">
+  <header class="app-header">
+    <h1>🎥 Simple P2P Video Chat</h1>
+    <p class="tagline">Secure • High-Quality • Peer-to-Peer</p>
+  </header>
 
-  <div class="controls">
-    <button (click)="generateRoomId()" [disabled]="joined">🎲 Generate Room ID</button>
+  <main class="room-container">
+     <!-- User not joined -->
+     @if (!joined) {
+       <div class="setup-section">
+         <!-- Room Options -->
+         <div class="options-card glass-card">
+           <h3>🎥 Start Your Video Call</h3>
+           <p>Choose how you want to connect</p>
 
-    <input [(ngModel)]="roomId" placeholder="Enter Room ID" />
+           <div class="action-buttons">
+             <div class="action-card">
+               <h4>📞 Create New Room</h4>
+               <button (click)="createRoom()" class="primary-btn">Create Room</button>
+             </div>
 
-    <button (click)="createRoom()" [disabled]="joined">📞 Create Room</button>
-    <button (click)="joinRoom()" [disabled]="joined">🔗 Join Room</button>
-    <button (click)="hangUp()" [disabled]="!joined">📴 Hang Up</button>
-    <button (click)="copyLink()" [disabled]="!roomId">📋 Copy Link</button>
-  </div>
+             <div class="action-card">
+               <h4>🔗 Join Existing Room</h4>
+               <input [(ngModel)]="roomId" placeholder="Enter Room ID" />
+               <button
+                 (click)="joinRoom()"
+                 [disabled]="!roomId.trim()"
+                 class="secondary-btn"
+               >
+                 Join Room
+               </button>
+             </div>
+           </div>
+         </div>
+       </div>
+     }
 
-  <div class="videos">
-    <div>
-      <h3>👤 Your Video</h3>
-      <video #localVideo autoplay muted playsinline></video>
-    </div>
-    <div>
-      <h3>👥 Remote Video</h3>
-      <video #remoteVideo autoplay playsinline></video>
-    </div>
-  </div>
+    <!-- Video Chat Section -->
+    @if (joined) {
+      <div class="video-section">
+        <div class="chat-header">
+          <h3>Room ID: <span>{{ roomId }}</span></h3>
+          <div class="header-actions">
+            <button (click)="hangUp()" class="end-btn">📴 End Call</button>
+          </div>
+        </div>
+
+        <div class="share-banner">
+          <p>Share this Room ID with your friend: <strong>{{ roomId }}</strong></p>
+        </div>
+
+        <div class="video-grid">
+          <div class="video-box">
+            <h4>🧍 You</h4>
+            <video #localVideo autoplay muted playsinline></video>
+          </div>
+          <div class="video-box">
+            <h4>🧑‍🤝‍🧑 Remote</h4>
+            <video #remoteVideo autoplay playsinline></video>
+          </div>
+        </div>
+      </div>
+    }
+  </main>
+
+  <footer class="app-footer">
+    <p>⚡ Built with WebRTC • 100% Peer-to-Peer • Secure by Design</p>
+  </footer>
 </div>
