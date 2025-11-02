@@ -1,10 +1,10 @@
 <div class="app-wrapper">
   <header class="app-header">
-    <h1>🎥 Simple P2P Video Chat</h1>
+    <h1>🎥 P2P Video Chat</h1>
     <p class="tagline">Secure • High-Quality • Peer-to-Peer</p>
   </header>
 
-  <main class="room-container">
+  <main class="room-container" [class.video-active]="joined">
      <!-- User not joined -->
      @if (!joined) {
        <div class="setup-section">
@@ -41,6 +41,10 @@
         <div class="chat-header">
           <h3>Room ID: <span>{{ roomId }}</span></h3>
           <div class="header-actions">
+            <button (click)="toggleMute()" [class.muted]="isMuted" class="mute-btn">
+              <i class="pi pi-microphone"></i>
+              <span>{{ isMuted ? ' Muted' : ' Unmuted' }}</span>
+            </button>
             <button (click)="hangUp()" class="end-btn">📴 End Call</button>
           </div>
         </div>
@@ -49,14 +53,21 @@
           <p>Share this Room ID with your friend: <strong>{{ roomId }}</strong></p>
         </div>
 
-        <div class="video-grid">
-          <div class="video-box">
-            <h4>🧍 You</h4>
-            <video #localVideo autoplay muted playsinline></video>
+        <div class="video-container">
+          <!-- Remote Video - Full Screen -->
+          <div class="remote-video-wrapper">
+            <video #remoteVideo autoplay playsinline class="remote-video"></video>
+            <div class="video-label remote-label">🧑‍🤝‍🧑 Remote</div>
           </div>
-          <div class="video-box">
-            <h4>🧑‍🤝‍🧑 Remote</h4>
-            <video #remoteVideo autoplay playsinline></video>
+          
+          <!-- Local Video - Corner Box -->
+          <div class="local-video-wrapper">
+            <video #localVideo autoplay muted playsinline class="local-video"></video>
+            <div class="video-label local-label">🧍 You</div>
+            <!-- Mute/Unmute Icon Overlay -->
+            <button (click)="toggleMute(); $event.stopPropagation()" class="mute-icon-overlay" [class.muted]="isMuted">
+              <i class="pi pi-microphone"></i>
+            </button>
           </div>
         </div>
       </div>

@@ -20,28 +20,31 @@ export class Room implements OnInit, OnDestroy {
   userName = '';
   remoteUserName = '';
   joined = false;
+  isMuted = false;
 
   constructor(private callService: Call) {}
 
   ngOnInit() {
     this.callService.localStream.subscribe(stream => {
-      if (stream) {
-        // Use setTimeout to ensure video element is rendered
-        setTimeout(() => {
-          if (this.localVideo?.nativeElement) {
-            this.localVideo.nativeElement.srcObject = stream;
-          }
-        }, 100);
+      if (this.localVideo?.nativeElement) {
+        if (stream) {
+          this.localVideo.nativeElement.srcObject = stream;
+        } else {
+          // Clear video when stream is null (call ended)
+          this.localVideo.nativeElement.srcObject = null;
+          this.localVideo.nativeElement.pause();
+        }
       }
     });
     this.callService.remoteStream.subscribe(stream => {
-      if (stream) {
-        // Use setTimeout to ensure video element is rendered
-        setTimeout(() => {
-          if (this.remoteVideo?.nativeElement) {
-            this.remoteVideo.nativeElement.srcObject = stream;
-          }
-        }, 100);
+      if (this.remoteVideo?.nativeElement) {
+        if (stream) {
+          this.remoteVideo.nativeElement.srcObject = stream;
+        } else {
+          // Clear video when stream is null (call ended)
+          this.remoteVideo.nativeElement.srcObject = null;
+          this.remoteVideo.nativeElement.pause();
+        }
       }
     });
     this.callService.remoteUserName.subscribe(name => {
@@ -100,9 +103,29 @@ export class Room implements OnInit, OnDestroy {
   }
 
   async hangUp() {
+    // Clear video elements
+    if (this.localVideo?.nativeElement) {
+      this.localVideo.nativeElement.srcObject = null;
+      this.localVideo.nativeElement.pause();
+    }
+    if (this.remoteVideo?.nativeElement) {
+      this.remoteVideo.nativeElement.srcObject = null;
+      this.remoteVideo.nativeElement.pause();
+    }
+    
+    // Hang up call service
     await this.callService.hangUp();
+    
+    // Reset UI state
     this.joined = false;
     this.remoteUserName = '';
+    this.isMuted = false;
+    this.roomId = ''; // Reset room ID
+  }
+
+  toggleMute() {
+    const newMuteState = this.callService.toggleMute();
+    this.isMuted = this.callService.isMuted();
   }
 
 

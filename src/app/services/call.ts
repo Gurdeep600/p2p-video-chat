@@ -199,6 +199,29 @@ export class Call {
     }
   }
 
+  toggleMute(): boolean {
+    if (!this.localMediaStream) return false;
+    
+    const audioTracks = this.localMediaStream.getAudioTracks();
+    if (audioTracks.length === 0) return false;
+    
+    const isMuted = !audioTracks[0].enabled;
+    audioTracks.forEach(track => {
+      track.enabled = isMuted;
+    });
+    
+    return isMuted;
+  }
+
+  isMuted(): boolean {
+    if (!this.localMediaStream) return false;
+    
+    const audioTracks = this.localMediaStream.getAudioTracks();
+    if (audioTracks.length === 0) return false;
+    
+    return !audioTracks[0].enabled;
+  }
+
   async hangUp() {
     if (this.pc) this.pc.close();
     if (this.localMediaStream)
