@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "default": "p2p-video-chat-fb247"
+  },
+  "targets": {
+    "p2p-video-chat-fb247": {
+      "hosting": {
+        "p2p-video-chat-site": [
+          "p2p-video-chat-site"
+        ]
+      }
+    }
+  },
+  "etags": {}
+}
+
+

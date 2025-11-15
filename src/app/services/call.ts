@@ -1,5 +1,8 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Inject, Optional } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
+import { Database, ref, set, off, onDisconnect, serverTimestamp, getDatabase, push, onChildAdded } from 'firebase/database';
+import { initializeApp } from 'firebase/app';
+import { environment } from '../../environments/environment';
 
 @Injectable({
   providedIn: 'root'
@@ -11,13 +14,42 @@ export class Call {
   remoteUserName = new BehaviorSubject<string>('');
   private localMediaStream!: MediaStream;
   private remoteMediaStream!: MediaStream;
-  private signalingChannel!: BroadcastChannel;
+  private database!: Database;
+  private roomRef: any;
+  private signalingListeners: any[] = [];
 
   private rtcConfig: RTCConfiguration = {
-    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { 
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      { 
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      },
+      { 
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject'
+      }
+    ]
   };
 
-  constructor() {}
+  constructor(@Optional() @Inject('DATABASE') database: Database | null) {
+    if (database) {
+      this.database = database;
+    } else {
+      // Fallback: initialize Firebase if not provided
+      console.warn('Database not provided, initializing Firebase...');
+      const app = initializeApp(environment.firebase);
+      this.database = getDatabase(app);
+    }
+  }
 
   async initLocalMedia(audio = true, video = true) {
     this.localMediaStream = await navigator.mediaDevices.getUserMedia({ video, audio });
@@ -56,12 +88,19 @@ export class Call {
   async createRoom(roomId: string, userName: string = '') {
     try {
       console.log('Creating room:', roomId);
-      this.signalingChannel = new BroadcastChannel(`room-${roomId}`);
+      this.roomRef = ref(this.database, `rooms/${roomId}`);
       
-      // Set up message listener FIRST
-      this.signalingChannel.onmessage = async (event) => {
-        const message = event.data;
+      // Clean up any existing listeners
+      this.cleanupSignaling();
+      
+      // Set up message listener for joiner messages (using child_added to handle multiple messages)
+      const joinerMessagesRef = ref(this.database, `rooms/${roomId}/joiner/messages`);
+      const joinerListener = onChildAdded(joinerMessagesRef, async (snapshot) => {
+        const message = snapshot.val();
+        if (!message) return;
+        
         console.log('Creator received message:', message.type, message);
+        
         if (message.type === 'answer' && !this.pc.currentRemoteDescription) {
           console.log('Setting remote description from answer');
           await this.pc.setRemoteDescription(new RTCSessionDescription(message.answer));
@@ -72,35 +111,44 @@ export class Call {
           }
         } else if (message.type === 'ice-candidate') {
           console.log('Adding ICE candidate from joiner');
-          await this.pc.addIceCandidate(new RTCIceCandidate(message.candidate));
-        } else if (message.type === 'test') {
-          console.log('Creator received test message from joiner');
+          if (message.candidate) {
+            try {
+              await this.pc.addIceCandidate(new RTCIceCandidate(message.candidate));
+            } catch (error) {
+              console.warn('Error adding ICE candidate:', error);
+            }
+          }
         } else if (message.type === 'request-offer') {
           console.log('Creator received request for offer, resending...');
           // Resend the offer
-        this.signalingChannel.postMessage({
-          type: 'offer',
-          offer: {
-            type: 'offer',
-            sdp: this.pc.localDescription?.sdp || ''
-          },
-          userName: userName
-        });
+          if (this.pc.localDescription) {
+            await push(ref(this.database, `rooms/${roomId}/creator/messages`), {
+              type: 'offer',
+              offer: {
+                type: this.pc.localDescription.type,
+                sdp: this.pc.localDescription.sdp
+              },
+              userName: userName,
+              timestamp: serverTimestamp()
+            });
+          }
         }
-      };
+      });
+      this.signalingListeners.push({ ref: joinerMessagesRef, listener: joinerListener });
       
       this.createPeerConnection();
 
       this.pc.onicecandidate = (event) => {
         if (event.candidate) {
           console.log('Sending ICE candidate from creator');
-          this.signalingChannel.postMessage({
+          push(ref(this.database, `rooms/${roomId}/creator/messages`), {
             type: 'ice-candidate',
             candidate: {
               candidate: event.candidate.candidate,
               sdpMLineIndex: event.candidate.sdpMLineIndex,
               sdpMid: event.candidate.sdpMid
-            }
+            },
+            timestamp: serverTimestamp()
           });
         }
       };
@@ -109,26 +157,18 @@ export class Call {
       await this.pc.setLocalDescription(offer);
       
       console.log('Sending offer from creator');
-      this.signalingChannel.postMessage({
+      await push(ref(this.database, `rooms/${roomId}/creator/messages`), {
         type: 'offer',
         offer: {
           type: offer.type,
           sdp: offer.sdp
         },
-        userName: userName
+        userName: userName,
+        timestamp: serverTimestamp()
       });
       
-      // Add a small delay to ensure joiner is ready
-      setTimeout(() => {
-        console.log('Resending offer after delay');
-        this.signalingChannel.postMessage({
-          type: 'offer',
-          offer: {
-            type: offer.type,
-            sdp: offer.sdp
-          }
-        });
-      }, 1000);
+      // Set up cleanup on disconnect
+      onDisconnect(ref(this.database, `rooms/${roomId}/creator`)).remove();
     } catch (error) {
       console.error('Error creating room:', error);
       throw error;
@@ -138,12 +178,19 @@ export class Call {
   async joinRoom(roomId: string, userName: string = '') {
     try {
       console.log('Joining room:', roomId);
-      this.signalingChannel = new BroadcastChannel(`room-${roomId}`);
+      this.roomRef = ref(this.database, `rooms/${roomId}`);
       
-      // Set up message listener FIRST before creating peer connection
-      this.signalingChannel.onmessage = async (event) => {
-        const message = event.data;
+      // Clean up any existing listeners
+      this.cleanupSignaling();
+      
+      // Set up message listener for creator messages (using child_added to handle multiple messages)
+      const creatorMessagesRef = ref(this.database, `rooms/${roomId}/creator/messages`);
+      const creatorListener = onChildAdded(creatorMessagesRef, async (snapshot) => {
+        const message = snapshot.val();
+        if (!message) return;
+        
         console.log('Joiner received message:', message.type, message);
+        
         if (message.type === 'offer' && !this.pc.currentRemoteDescription) {
           console.log('Setting remote description from offer');
           await this.pc.setRemoteDescription(new RTCSessionDescription(message.offer));
@@ -157,42 +204,56 @@ export class Call {
           await this.pc.setLocalDescription(answer);
           
           console.log('Sending answer from joiner');
-          this.signalingChannel.postMessage({
+          await push(ref(this.database, `rooms/${roomId}/joiner/messages`), {
             type: 'answer',
             answer: {
               type: answer.type,
               sdp: answer.sdp
             },
-            userName: userName
+            userName: userName,
+            timestamp: serverTimestamp()
           });
         } else if (message.type === 'ice-candidate') {
           console.log('Adding ICE candidate from creator');
-          await this.pc.addIceCandidate(new RTCIceCandidate(message.candidate));
+          if (message.candidate) {
+            try {
+              await this.pc.addIceCandidate(new RTCIceCandidate(message.candidate));
+            } catch (error) {
+              console.warn('Error adding ICE candidate:', error);
+            }
+          }
         }
-      };
+      });
+      this.signalingListeners.push({ ref: creatorMessagesRef, listener: creatorListener });
       
       this.createPeerConnection();
 
       this.pc.onicecandidate = (event) => {
         if (event.candidate) {
           console.log('Sending ICE candidate from joiner');
-          this.signalingChannel.postMessage({
+          push(ref(this.database, `rooms/${roomId}/joiner/messages`), {
             type: 'ice-candidate',
             candidate: {
               candidate: event.candidate.candidate,
               sdpMLineIndex: event.candidate.sdpMLineIndex,
               sdpMid: event.candidate.sdpMid
-            }
+            },
+            timestamp: serverTimestamp()
           });
         }
       };
       
-      // Send a test message to confirm channel is working and request offer
+      // Request offer from creator
       setTimeout(() => {
-        console.log('Joiner sending test message and requesting offer');
-        this.signalingChannel.postMessage({ type: 'test', message: 'joiner-ready' });
-        this.signalingChannel.postMessage({ type: 'request-offer' });
+        console.log('Joiner requesting offer');
+        push(ref(this.database, `rooms/${roomId}/joiner/messages`), {
+          type: 'request-offer',
+          timestamp: serverTimestamp()
+        });
       }, 500);
+      
+      // Set up cleanup on disconnect
+      onDisconnect(ref(this.database, `rooms/${roomId}/joiner`)).remove();
     } catch (error) {
       console.error('Error joining room:', error);
       throw error;
@@ -222,12 +283,29 @@ export class Call {
     return !audioTracks[0].enabled;
   }
 
+  private cleanupSignaling() {
+    // Remove all Firebase listeners
+    this.signalingListeners.forEach(({ ref, listener }) => {
+      off(ref, 'child_added', listener);
+    });
+    this.signalingListeners = [];
+  }
+
   async hangUp() {
     if (this.pc) this.pc.close();
     if (this.localMediaStream)
       this.localMediaStream.getTracks().forEach(t => t.stop());
-    if (this.signalingChannel) {
-      this.signalingChannel.close();
+    
+    // Clean up Firebase listeners and data
+    this.cleanupSignaling();
+    
+    if (this.roomRef) {
+      // Clean up room data
+      try {
+        await set(this.roomRef, null);
+      } catch (error) {
+        console.error('Error cleaning up room:', error);
+      }
     }
   }
 }
